@@ -1,0 +1,348 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>AI Website Builder</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        /* CRITICAL FIX: Mobile Viewport Height */
+        body {
+            min-height: 100dvh;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+            background-color: #1a1a1a;
+            color: #e5e5e5;
+            font-family: 'Inter', sans-serif;
+        }
+
+        /* Custom Scrollbar */
+        ::-webkit-scrollbar { width: 8px; height: 8px; }
+        ::-webkit-scrollbar-track { background: #262626; }
+        ::-webkit-scrollbar-thumb { background: #404040; border-radius: 4px; }
+        ::-webkit-scrollbar-thumb:hover { background: #525252; }
+
+        /* Loader Animation */
+        .typing-dot {
+            animation: typing 1.4s infinite ease-in-out both;
+        }
+        .typing-dot:nth-child(1) { animation-delay: -0.32s; }
+        .typing-dot:nth-child(2) { animation-delay: -0.16s; }
+        
+        @keyframes typing {
+            0%, 80%, 100% { transform: scale(0); }
+            40% { transform: scale(1); }
+        }
+
+        /* Code Block Styling */
+        pre { margin: 0; padding: 1rem; height: 100%; overflow: auto; }
+        code { font-family: 'Fira Code', monospace; font-size: 0.9rem; }
+    </style>
+</head>
+<body class="flex flex-row h-screen w-screen overflow-hidden text-sm">
+
+    <aside class="w-64 bg-neutral-900 border-r border-neutral-800 flex flex-col flex-shrink-0 hidden md:flex">
+        <div class="p-4 border-b border-neutral-800">
+            <button onclick="resetProject()" class="w-full bg-blue-600 hover:bg-blue-700 text-white py-2 px-4 rounded-md font-medium transition-colors flex items-center justify-center gap-2">
+                <i class="fa-solid fa-plus"></i> New Project
+            </button>
+        </div>
+
+        <div class="flex-1 overflow-y-auto p-2 space-y-2" id="projectList">
+            </div>
+
+        <div class="p-4 border-t border-neutral-800 mt-auto">
+            <button onclick="toggleSettings()" class="w-full text-neutral-400 hover:text-white flex items-center gap-2 transition-colors">
+                <i class="fa-solid fa-gear"></i> Settings
+            </button>
+        </div>
+    </aside>
+
+    <main class="flex-1 flex flex-col h-full relative min-w-0 bg-neutral-900">
+        
+        <header class="h-14 bg-neutral-900 border-b border-neutral-800 flex items-center justify-between px-4 flex-shrink-0">
+            <div class="flex items-center gap-4">
+                <button class="md:hidden text-neutral-400" onclick="alert('Sidebar is hidden on mobile for canvas space.')"><i class="fa-solid fa-bars"></i></button>
+                <div class="flex gap-1.5 group">
+                    <div class="w-3 h-3 rounded-full bg-red-500 group-hover:bg-red-600"></div>
+                    <div class="w-3 h-3 rounded-full bg-yellow-500 group-hover:bg-yellow-600"></div>
+                    <div class="w-3 h-3 rounded-full bg-green-500 group-hover:bg-green-600"></div>
+                </div>
+            </div>
+
+            <div class="flex bg-neutral-800 rounded-lg p-1">
+                <button id="btnPreview" onclick="setView('preview')" class="px-3 py-1 rounded-md text-xs font-medium bg-neutral-700 text-white shadow">Preview</button>
+                <button id="btnCode" onclick="setView('code')" class="px-3 py-1 rounded-md text-xs font-medium text-neutral-400 hover:text-white">Code</button>
+            </div>
+
+            <button onclick="downloadCode()" class="text-neutral-400 hover:text-blue-400 transition-colors" title="Download index.html">
+                <i class="fa-solid fa-download"></i>
+            </button>
+        </header>
+
+        <div class="flex-1 relative overflow-hidden bg-white">
+            <iframe id="previewFrame" class="w-full h-full border-none block bg-white" sandbox="allow-scripts allow-same-origin"></iframe>
+            
+            <div id="codeView" class="hidden w-full h-full bg-[#1e1e1e] text-green-400">
+                <pre><code id="codeBlock"></code></pre>
+            </div>
+
+            <div id="loader" class="absolute inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center hidden z-10">
+                <div class="flex gap-2">
+                    <div class="w-3 h-3 bg-blue-500 rounded-full typing-dot"></div>
+                    <div class="w-3 h-3 bg-blue-500 rounded-full typing-dot"></div>
+                    <div class="w-3 h-3 bg-blue-500 rounded-full typing-dot"></div>
+                </div>
+            </div>
+        </div>
+
+        <div class="bg-neutral-900 border-t border-neutral-800 p-4 flex-shrink-0">
+            <div class="max-w-4xl mx-auto flex gap-3 relative">
+                <textarea 
+                    id="promptInput"
+                    placeholder="Describe your website (e.g., 'A portfolio for a photographer with a dark theme')..." 
+                    class="w-full bg-neutral-800 text-white rounded-lg pl-4 pr-12 py-3 focus:outline-none focus:ring-2 focus:ring-blue-600 resize-none h-14 scrollbar-hide"
+                    onkeydown="if(event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); sendMessage(); }"
+                ></textarea>
+                <button onclick="sendMessage()" class="absolute right-2 top-2 bottom-2 aspect-square bg-blue-600 hover:bg-blue-700 text-white rounded-md flex items-center justify-center transition-colors">
+                    <i class="fa-solid fa-paper-plane"></i>
+                </button>
+            </div>
+        </div>
+    </main>
+
+    <div id="settingsModal" class="fixed inset-0 bg-black/80 hidden items-center justify-center z-50 p-4">
+        <div class="bg-neutral-900 border border-neutral-800 rounded-xl w-full max-w-md p-6 shadow-2xl">
+            <h2 class="text-xl font-bold mb-4 flex items-center gap-2">
+                <i class="fa-solid fa-sliders"></i> Settings
+            </h2>
+            
+            <div class="space-y-4">
+                <div>
+                    <label class="block text-xs text-neutral-400 mb-1">API URL (OpenRouter/OpenAI)</label>
+                    <input type="text" id="settingUrl" class="w-full bg-neutral-800 border border-neutral-700 rounded p-2 text-white focus:border-blue-500 focus:outline-none">
+                </div>
+                <div>
+                    <label class="block text-xs text-neutral-400 mb-1">API Key</label>
+                    <input type="password" id="settingKey" placeholder="sk-or-..." class="w-full bg-neutral-800 border border-neutral-700 rounded p-2 text-white focus:border-blue-500 focus:outline-none">
+                </div>
+                <div>
+                    <label class="block text-xs text-neutral-400 mb-1">Model ID</label>
+                    <input type="text" id="settingModel" class="w-full bg-neutral-800 border border-neutral-700 rounded p-2 text-white focus:border-blue-500 focus:outline-none">
+                </div>
+            </div>
+
+            <div class="mt-6 flex justify-end gap-3">
+                <button onclick="toggleSettings()" class="px-4 py-2 text-neutral-400 hover:text-white">Cancel</button>
+                <button onclick="saveSettings()" class="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded font-medium">Save Settings</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // --- 1. CONFIGURATION & STATE ---
+        const DEFAULTS = {
+            // CRITICAL FIX #1: Force OpenRouter Endpoint
+            URL: "https://openrouter.ai/api/v1/chat/completions",
+            MODEL: "deepseek/deepseek-r1:free",
+            SYSTEM_PROMPT: `You are an expert web developer. 
+            Rules:
+            1. Return ONLY the complete, single-file HTML code (HTML, CSS, JS inside).
+            2. Do NOT use markdown backticks (no \`\`\`html).
+            3. Do NOT add explanations or text before/after the code.
+            4. Use modern Tailwind CSS via CDN.
+            5. Ensure the code is responsive and error-free.`
+        };
+
+        let appState = {
+            currentCode: "",
+            messages: [],
+            settings: {
+                url: DEFAULTS.URL,
+                key: "",
+                model: DEFAULTS.MODEL
+            }
+        };
+
+        // --- 2. INITIALIZATION ---
+        window.addEventListener('DOMContentLoaded', () => {
+            loadSettings();
+            updatePreview();
+            
+            // Set input defaults if empty
+            if(!document.getElementById('settingUrl').value) {
+                document.getElementById('settingUrl').value = DEFAULTS.URL;
+            }
+            if(!document.getElementById('settingModel').value) {
+                document.getElementById('settingModel').value = DEFAULTS.MODEL;
+            }
+        });
+
+        // --- 3. SETTINGS LOGIC ---
+        function toggleSettings() {
+            const modal = document.getElementById('settingsModal');
+            modal.classList.toggle('hidden');
+            modal.classList.toggle('flex');
+            
+            // Pre-fill
+            document.getElementById('settingUrl').value = appState.settings.url || DEFAULTS.URL;
+            document.getElementById('settingKey').value = appState.settings.key || "";
+            document.getElementById('settingModel').value = appState.settings.model || DEFAULTS.MODEL;
+        }
+
+        function saveSettings() {
+            appState.settings.url = document.getElementById('settingUrl').value.trim();
+            appState.settings.key = document.getElementById('settingKey').value.trim();
+            appState.settings.model = document.getElementById('settingModel').value.trim();
+            
+            localStorage.setItem('ai_builder_settings', JSON.stringify(appState.settings));
+            toggleSettings();
+            alert("Settings Saved!");
+        }
+
+        function loadSettings() {
+            const saved = localStorage.getItem('ai_builder_settings');
+            if (saved) {
+                appState.settings = JSON.parse(saved);
+            }
+        }
+
+        // --- 4. CORE API LOGIC (ANTI-CRASH) ---
+        async function sendMessage() {
+            const input = document.getElementById('promptInput');
+            const userPrompt = input.value.trim();
+            if (!userPrompt) return;
+            
+            if (!appState.settings.key) {
+                alert("Please set your API Key in Settings first.");
+                toggleSettings();
+                return;
+            }
+
+            // UI Updates
+            input.value = "";
+            document.getElementById('loader').classList.remove('hidden');
+            
+            // Add user message to history
+            appState.messages.push({ role: "user", content: userPrompt });
+
+            // Prepare Payload
+            const payload = {
+                model: appState.settings.model,
+                messages: [
+                    { role: "system", content: DEFAULTS.SYSTEM_PROMPT },
+                    ...appState.messages
+                ],
+                temperature: 0.7
+            };
+
+            try {
+                // CRITICAL FIX #2: Anti-Crash Fetch
+                const response = await fetch(appState.settings.url, {
+                    method: "POST",
+                    headers: {
+                        "Content-Type": "application/json",
+                        "Authorization": `Bearer ${appState.settings.key}`,
+                        "HTTP-Referer": window.location.href, // Required by OpenRouter
+                        "X-Title": "AI Website Builder"
+                    },
+                    body: JSON.stringify(payload)
+                });
+
+                // Get Raw Text First
+                const rawText = await response.text();
+
+                // Check HTTP Status
+                if (!response.ok) {
+                    throw new Error(`API Error ${response.status}: ${rawText}`);
+                }
+
+                // Parse JSON safely
+                const data = JSON.parse(rawText);
+                
+                // Extract Content
+                let content = data.choices?.[0]?.message?.content || "";
+                
+                // Clean Content (Remove markdown blocks if model disobeys)
+                content = content.replace(/```html/g, "").replace(/```/g, "");
+                
+                // Store Assistant message
+                appState.messages.push({ role: "assistant", content: content });
+                appState.currentCode = content;
+                
+                updatePreview();
+
+            } catch (error) {
+                console.error(error);
+                alert("Generation Failed: " + error.message);
+            } finally {
+                document.getElementById('loader').classList.add('hidden');
+            }
+        }
+
+        // --- 5. UI HANDLING ---
+        function updatePreview() {
+            // Update Iframe
+            const frame = document.getElementById('previewFrame');
+            frame.srcdoc = appState.currentCode;
+
+            // Update Code View
+            const codeBlock = document.getElementById('codeBlock');
+            codeBlock.textContent = appState.currentCode;
+            
+            // Save current code to local storage as "autosave"
+            localStorage.setItem('ai_builder_autosave', appState.currentCode);
+        }
+
+        function setView(view) {
+            const previewBtn = document.getElementById('btnPreview');
+            const codeBtn = document.getElementById('btnCode');
+            const iframe = document.getElementById('previewFrame');
+            const codeView = document.getElementById('codeView');
+
+            if (view === 'preview') {
+                iframe.classList.remove('hidden');
+                codeView.classList.add('hidden');
+                
+                previewBtn.classList.replace('text-neutral-400', 'text-white');
+                previewBtn.classList.replace('hover:text-white', 'shadow');
+                previewBtn.classList.add('bg-neutral-700');
+                
+                codeBtn.classList.remove('bg-neutral-700', 'shadow', 'text-white');
+                codeBtn.classList.add('text-neutral-400');
+            } else {
+                iframe.classList.add('hidden');
+                codeView.classList.remove('hidden');
+                
+                codeBtn.classList.replace('text-neutral-400', 'text-white');
+                codeBtn.classList.add('bg-neutral-700', 'shadow');
+                
+                previewBtn.classList.remove('bg-neutral-700', 'shadow', 'text-white');
+                previewBtn.classList.add('text-neutral-400');
+            }
+        }
+
+        function downloadCode() {
+            const blob = new Blob([appState.currentCode], { type: 'text/html' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = 'index.html';
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+        }
+
+        function resetProject() {
+            if(confirm("Start new project? Current code will be lost.")) {
+                appState.messages = [];
+                appState.currentCode = "";
+                updatePreview();
+            }
+        }
+    </script>
+</body>
+</html>
